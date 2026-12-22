@@ -1,8 +1,10 @@
-# har2client
+# har2client [![CI](https://github.com/uppercrusteve/har2client/actions/workflows/ci.yml/badge.svg)](https://github.com/uppercrusteve/har2client/actions/workflows/ci.yml)
 
 把浏览器 DevTools 导出的 HAR 里的 JSON API 调用转成可运行的单文件类型化 Python 客户端：离线、零第三方依赖、不调用 LLM。
 
 它会确定性推断路径参数、查询参数、请求体与响应结构，只生成标准库 `Client` 与 `TypedDict` 类型；不需要 API key，不重放捕获请求。
+
+相关工具：如果你要检查图表/出图的配色可读性，可看 [colorproof](https://github.com/uppercrusteve/colorproof)（色觉缺陷、灰度与对比度预检）；本工具只把 HAR 转成 API 客户端。
 
 > **TL;DR (English):** har2client is a deterministic, offline, zero-dependency Python CLI that turns a browser HAR capture into a single-file typed API client. It keeps 2xx JSON responses from the primary origin, groups requests into endpoint templates (`/users/123` → `/users/{user_id}`), infers optional query/body/response shapes as `TypedDict`s, and emits runnable `urllib` methods. Captured `Authorization`/`Cookie` header values are never embedded; pass secrets at runtime. Static types only — no runtime validation, no LLM, no code copying from upstream.
 
@@ -37,6 +39,10 @@ print(users["orders"])  # 运行时就是普通 dict/list，类型仅供静态�
 ```bash
 python -m unittest discover -s . -t .     # 9 个 unittest：解析、schema 合并、安全与生成客户端运行时
 ```
+
+## CI
+
+GitHub Actions 在每次 `push`、`pull_request` 和手动 `workflow_dispatch` 时，用 Python 3.10、3.12、3.13 三个版本跑同一套 9 个 unittest（`.github/workflows/ci.yml`，最小权限 `contents: read`）。代码声明兼容 Python 3.9+；托管 runner 当前不提供 3.9 缓存，所以 CI 矩阵覆盖 3.10+。上面的 badge 即该工作流状态；本地等价命令就是上一行。
 
 ## 安全与隐私边界
 
