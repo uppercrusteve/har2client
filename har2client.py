@@ -9,6 +9,7 @@ Deterministic, offline, no LLM/API key. Static TypedDict annotations only;
 values remain plain dict/list at runtime. Captured cookies/Authorization
 headers are never embedded in the generated file.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,7 +24,9 @@ from urllib.parse import parse_qsl, urlsplit
 __version__ = "0.1.0"
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
 BODY_METHODS = ("POST", "PUT", "PATCH")
-UUID_RX = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+UUID_RX = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
 HEX_RX = re.compile(r"^[0-9a-fA-F]{16,}$")
 NUM_RX = re.compile(r"^\d+$")
 QUERY_BOOL = {"true": True, "false": False}
@@ -72,8 +75,14 @@ def template_path(path: str) -> tuple[str, list[tuple[str, str]]]:
     for i, seg in enumerate(segs):
         if i == 0 or not _is_var_segment(seg):
             continue
-        prev = next((s for s in reversed(segs[:i]) if s and not _is_var_segment(s)
-                     and not re.match(r"^v\d+$", s, re.I)), "")
+        prev = next(
+            (
+                s
+                for s in reversed(segs[:i])
+                if s and not _is_var_segment(s) and not re.match(r"^v\d+$", s, re.I)
+            ),
+            "",
+        )
         base = _singular(prev) if prev else "item"
         name = _ident(base + "_id", "item_id")
         n = 2
@@ -138,14 +147,20 @@ def merge_schema(a, b):
     if nullable:
         out["nullable"] = True
     if ta == "list":
-        out["item"] = merge_schema(a.get("item") or {"type": "any"}, b.get("item") or {"type": "any"})
+        out["item"] = merge_schema(
+            a.get("item") or {"type": "any"}, b.get("item") or {"type": "any"}
+        )
     elif ta == "object":
         fa, fb = a.get("fields", {}), b.get("fields", {})
         fields = {}
         for k in sorted(set(fa) | set(fb)):
             if k in fa and k in fb:
                 node = merge_schema(fa[k]["node"], fb[k]["node"])
-                opt = bool(fa[k].get("optional") or fb[k].get("optional") or node.get("type") == "null")
+                opt = bool(
+                    fa[k].get("optional")
+                    or fb[k].get("optional")
+                    or node.get("type") == "null"
+                )
                 fields[k] = {"node": node, "optional": opt}
             else:
                 src = fa.get(k) or fb.get(k)
@@ -167,7 +182,14 @@ def _query_schema(value: str):
 
 class _Models:
     def __init__(self):
-        self.used: set[str] = {"Client", "ApiError", "Any", "Optional", "TypedDict", "cast"}
+        self.used: set[str] = {
+            "Client",
+            "ApiError",
+            "Any",
+            "Optional",
+            "TypedDict",
+            "cast",
+        }
         self.texts: list[str] = []
 
     def _unique(self, hint: str) -> str:
@@ -212,7 +234,9 @@ class _Models:
             body.append(f"    {fname}: {ann}")
         if not body:
             body = ["    pass"]
-        self.texts.append(f"class {name}(TypedDict, total=False):\n" + "\n".join(body) + "\n")
+        self.texts.append(
+            f"class {name}(TypedDict, total=False):\n" + "\n".join(body) + "\n"
+        )
         return name
 
 
@@ -252,7 +276,9 @@ def _decode_har(har: dict):
         except Exception:
             continue
         mime = str(content.get("mimeType") or "").lower()
-        if resp_json is None or ("json" not in mime and not isinstance(resp_json, (dict, list))):
+        if resp_json is None or (
+            "json" not in mime and not isinstance(resp_json, (dict, list))
+        ):
             continue
         req_body = None
         post = req.get("postData") or {}
@@ -265,21 +291,38 @@ def _decode_har(har: dict):
             except Exception:
                 req_body = None
         query = parse_qsl(sp.query, keep_blank_values=True)
-        out.append({
-            "index": i, "origin": f"{sp.scheme}://{sp.netloc}", "method": method,
-            "path": sp.path or "/", "query": query, "body": req_body, "response": resp_json,
-            "has_auth": bool(req.get("headers") and any(
-                str(h.get("name", "")).lower() in ("authorization", "cookie", "proxy-authorization")
-                for h in req.get("headers") or [] if isinstance(h, dict))),
-        })
+        out.append(
+            {
+                "index": i,
+                "origin": f"{sp.scheme}://{sp.netloc}",
+                "method": method,
+                "path": sp.path or "/",
+                "query": query,
+                "body": req_body,
+                "response": resp_json,
+                "has_auth": bool(
+                    req.get("headers")
+                    and any(
+                        str(h.get("name", "")).lower()
+                        in ("authorization", "cookie", "proxy-authorization")
+                        for h in req.get("headers") or []
+                        if isinstance(h, dict)
+                    )
+                ),
+            }
+        )
     return out
 
 
-def build_client(har: dict, client_name: str = "Client", base_url: str | None = None) -> tuple[str, dict]:
+def build_client(
+    har: dict, client_name: str = "Client", base_url: str | None = None
+) -> tuple[str, dict]:
     """Return (python_source, stats)."""
     records = _decode_har(har)
     if not records:
-        raise ValueError("HAR 中没有 2xx JSON 响应（需带 response.content.text 的捕获）")
+        raise ValueError(
+            "HAR 中没有 2xx JSON 响应（需带 response.content.text 的捕获）"
+        )
     origins: dict[str, int] = {}
     for r in records:
         origins[r["origin"]] = origins.get(r["origin"], 0) + 1
@@ -292,8 +335,17 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
         key = (r["method"], tmpl, "")
         ep = endpoints.get(key)
         if ep is None:
-            ep = {"method": r["method"], "path": tmpl, "params": params, "count": 0,
-                  "queries": {}, "query_present": {}, "body": None, "body_present": 0, "resp": None}
+            ep = {
+                "method": r["method"],
+                "path": tmpl,
+                "params": params,
+                "count": 0,
+                "queries": {},
+                "query_present": {},
+                "body": None,
+                "body_present": 0,
+                "resp": None,
+            }
             endpoints[key] = ep
         ep["count"] += 1
         ep["resp"] = merge_schema(ep["resp"], _infer(r["response"]))
@@ -318,10 +370,15 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
     used_methods: set[str] = set()
     for key in sorted(endpoints, key=lambda k: (endpoints[k]["path"], k[0])):
         ep = endpoints[key]
-        pieces = [ep["method"].lower()] + [
-            re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
-            for s in ep["path"].split("/") if s and not s.startswith("{") and s != "api"
-        ] + [name for name, _ in ep["params"]]
+        pieces = (
+            [ep["method"].lower()]
+            + [
+                re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+                for s in ep["path"].split("/")
+                if s and not s.startswith("{") and s != "api"
+            ]
+            + [name for name, _ in ep["params"]]
+        )
         mname = _ident("_".join(p for p in pieces if p), ep["method"].lower())
         n = 2
         base_m = mname
@@ -345,7 +402,11 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
         path_params = [(name, sample) for name, sample in ep["params"]]
         sig = ["self"] + [f"{name}: str" for name, _ in path_params]
         if has_body:
-            sig.append("body: Optional[Any] = None" if body_ann == "Any" else f"body: Optional[{body_ann}] = None")
+            sig.append(
+                "body: Optional[Any] = None"
+                if body_ann == "Any"
+                else f"body: Optional[{body_ann}] = None"
+            )
         kw = []
         q_pairs = []
         q_local = {}
@@ -368,26 +429,49 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
         if path_params:
             parts = []
             for seg in ep["path"].split("/"):
-                if seg.startswith("{") and seg.endswith("}") and seg[1:-1] in {n for n, _ in path_params}:
+                if (
+                    seg.startswith("{")
+                    and seg.endswith("}")
+                    and seg[1:-1] in {n for n, _ in path_params}
+                ):
                     parts.append("{quote(" + seg[1:-1] + ", safe='')}")
                 else:
-                    parts.append(seg.replace("\\", "\\\\").replace('"', '\\"').replace("{", "{{").replace("}", "}}"))
+                    parts.append(
+                        seg.replace("\\", "\\\\")
+                        .replace('"', '\\"')
+                        .replace("{", "{{")
+                        .replace("}", "}}")
+                    )
             path_expr = 'f"' + "/".join(parts) + '"'
         else:
             path_expr = repr(ep["path"])
         qexpr = "{" + ", ".join(q_pairs) + "}" if q_pairs else "None"
-        call = f'self._request({ep["method"]!r}, {path_expr}, {qexpr}'
+        call = f"self._request({ep['method']!r}, {path_expr}, {qexpr}"
         if has_body:
             call += ", body=body"
         call += ", headers=headers)"
-        body_line = f"        return cast({ret}, data)" if ret != "Any" else "        return data"
-        lines = [f"    def {mname}({', '.join(sig)}) -> {ret}:", f"        data = {call}", body_line, ""]
+        body_line = (
+            f"        return cast({ret}, data)"
+            if ret != "Any"
+            else "        return data"
+        )
+        lines = [
+            f"    def {mname}({', '.join(sig)}) -> {ret}:",
+            f"        data = {call}",
+            body_line,
+            "",
+        ]
         methods.append("\n".join(lines))
 
     cls = _ident(client_name, "Client")
     if not cls[:1].isupper():
         cls = cls[:1].upper() + cls[1:]
-    if cls in models.used - {"Client"} or cls in ("Any", "Optional", "TypedDict", "cast"):
+    if cls in models.used - {"Client"} or cls in (
+        "Any",
+        "Optional",
+        "TypedDict",
+        "cast",
+    ):
         cls = cls + "Client"
     default_base = base_url or primary
     header = (
@@ -405,16 +489,16 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
         "from urllib.request import Request, urlopen\n\n\n"
         "class ApiError(RuntimeError):\n"
         "    def __init__(self, status: int, body: str, url: str):\n"
-        "        super().__init__(f\"HTTP {status} for {url}: {body[:200]}\")\n"
+        '        super().__init__(f"HTTP {status} for {url}: {body[:200]}")\n'
         "        self.status = status\n"
         "        self.body = body\n"
         "        self.url = url\n\n\n"
     )
     client_head = (
         f"class {cls}:\n"
-        "    \"\"\"Typed Python client generated from a HAR capture. Review endpoints before use.\"\"\"\n\n"
+        '    """Typed Python client generated from a HAR capture. Review endpoints before use."""\n\n'
         f"    def __init__(self, base_url: str = {default_base!r}, headers: Optional[dict[str, str]] = None, timeout: float = 30.0):\n"
-        "        self.base_url = base_url.rstrip(\"/\")\n"
+        '        self.base_url = base_url.rstrip("/")\n'
         "        self.headers = dict(headers or {})\n"
         "        self.timeout = timeout\n\n"
         "    def _url(self, path: str, query: Optional[dict[str, Any]] = None) -> str:\n"
@@ -425,35 +509,45 @@ def build_client(har: dict, client_name: str = "Client", base_url: str | None = 
         "                if value is None:\n"
         "                    continue\n"
         "                if isinstance(value, bool):\n"
-        "                    value = \"true\" if value else \"false\"\n"
+        '                    value = "true" if value else "false"\n'
         "                pairs.append((key, str(value)))\n"
         "            if pairs:\n"
-        "                url += \"?\" + urlencode(pairs)\n"
+        '                url += "?" + urlencode(pairs)\n'
         "        return url\n\n"
         "    def _request(self, method: str, path: str, query: Optional[dict[str, Any]] = None,\n"
         "                 body: Any = None, headers: Optional[dict[str, str]] = None) -> Any:\n"
         "        url = self._url(path, query)\n"
-        "        hdrs = {\"Accept\": \"application/json\", **self.headers, **(headers or {})}\n"
+        '        hdrs = {"Accept": "application/json", **self.headers, **(headers or {})}\n'
         "        data = None\n"
         "        if body is not None:\n"
-        "            data = json.dumps(body).encode(\"utf-8\")\n"
-        "            hdrs.setdefault(\"Content-Type\", \"application/json\")\n"
+        '            data = json.dumps(body).encode("utf-8")\n'
+        '            hdrs.setdefault("Content-Type", "application/json")\n'
         "        request = Request(url, data=data, headers=hdrs, method=method)\n"
         "        try:\n"
         "            with urlopen(request, timeout=self.timeout) as response:\n"
         "                raw = response.read()\n"
         "        except HTTPError as exc:\n"
-        "            detail = exc.read().decode(\"utf-8\", \"replace\")\n"
+        '            detail = exc.read().decode("utf-8", "replace")\n'
         "            raise ApiError(exc.code, detail, url) from None\n"
         "        if not raw:\n"
         "            return None\n"
-        "        return json.loads(raw.decode(\"utf-8\"))\n\n"
+        '        return json.loads(raw.decode("utf-8"))\n\n'
     )
-    source = header + "\n" + imports + "\n\n".join(models.texts + [client_head + "\n".join(methods).rstrip() + "\n"])
+    source = (
+        header
+        + "\n"
+        + imports
+        + "\n\n".join(models.texts + [client_head + "\n".join(methods).rstrip() + "\n"])
+    )
     stats = {
-        "har_json_2xx": len(records), "primary_origin": primary, "origins": origins,
-        "kept_requests": len(kept), "endpoints": len(endpoints), "models": len(models.texts),
-        "auth_headers_not_embedded": auth_seen, "client_class": cls,
+        "har_json_2xx": len(records),
+        "primary_origin": primary,
+        "origins": origins,
+        "kept_requests": len(kept),
+        "endpoints": len(endpoints),
+        "models": len(models.texts),
+        "auth_headers_not_embedded": auth_seen,
+        "client_class": cls,
         "methods": sorted(used_methods),
     }
     return source, stats
@@ -465,8 +559,14 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    p = argparse.ArgumentParser(prog="har2client", description="把浏览器 HAR 里的 JSON API 调用转成单文件 typed Python 客户端（离线、标准库）。")
-    p.add_argument("har", help="HAR 1.2 文件路径（DevTools Network -> Save all as HAR with content）")
+    p = argparse.ArgumentParser(
+        prog="har2client",
+        description="把浏览器 HAR 里的 JSON API 调用转成单文件 typed Python 客户端（离线、标准库）。",
+    )
+    p.add_argument(
+        "har",
+        help="HAR 1.2 文件路径（DevTools Network -> Save all as HAR with content）",
+    )
     p.add_argument("-o", "--out", help="输出客户端 .py 路径；不给则写到 stdout")
     p.add_argument("--name", default="Client", help="生成的客户端类名（默认 Client）")
     p.add_argument("--base-url", help="覆盖生成的默认 base_url（默认取最主要请求来源）")
@@ -487,7 +587,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.out:
         with open(args.out, "w", encoding="utf-8", newline="\n") as f:
             f.write(source)
-        print(f"har2client: wrote {args.out} ({stats['endpoints']} endpoints, {stats['models']} models, {stats['kept_requests']} requests; omitted auth headers on {stats['auth_headers_not_embedded']} requests)", file=sys.stderr)
+        print(
+            f"har2client: wrote {args.out} ({stats['endpoints']} endpoints, {stats['models']} models, {stats['kept_requests']} requests; omitted auth headers on {stats['auth_headers_not_embedded']} requests)",
+            file=sys.stderr,
+        )
     else:
         sys.stdout.write(source)
     return 0
